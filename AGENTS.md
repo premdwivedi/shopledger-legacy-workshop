@@ -25,6 +25,7 @@
 
 ## Commands
 
+- Use Git Bash as the default terminal for development commands.
 - Start the app from the repo root with `node server.js` or `npm start`.
 - Run tests from the repo root with `node --test`. The `npm test` script is a placeholder.
 

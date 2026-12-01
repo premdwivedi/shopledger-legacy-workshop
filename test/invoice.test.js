@@ -5,48 +5,72 @@ const assert = require('node:assert/strict');
 const invoice = require('../lib/invoice');
 const pricing = require('../lib/pricing');
 
+test('invoice matches checkout for mixed GST slabs and capped SAVE10', () => {
+  const items = [
+    { name: 'Rice', price: 640, qty: 2, hsn: '1006' },
+    { name: 'Ghee', price: 480, qty: 2, hsn: '0405' },
+  ];
+  const coupon = 'SAVE10';
+  const checkout = pricing.computeTotals(items, coupon);
+  const { rows, ...summary } = invoice.computeInvoiceFigures({ items, coupon });
+
+  assert.equal(checkout.discount, 150);
+  assert.deepEqual(summary, {
+    subtotal: checkout.subtotal,
+    discount: checkout.discount,
+    tax: checkout.tax,
+    cgst: checkout.cgst,
+    sgst: checkout.sgst,
+    total: checkout.total,
+  });
+  assert.deepEqual(
+    rows.map(({ gstPercent, lineTax }) => ({ gstPercent, tax: lineTax })),
+    checkout.lines.map(({ gstPercent, tax }) => ({ gstPercent, tax })),
+  );
+});
+
 // These are synthetic orders. Omitting gstRate models checkout's saved item shape.
 const cases = [
   {
-    name: 'CURRENT BEHAVIOUR: #1001-style mixed HSN lines print at 18% without a coupon',
+    name: '#1001-style invoice uses 5% and 12% HSN rates without a coupon',
     items: [
       { name: 'Rice', price: 90, qty: 1, hsn: '1006' },
       { name: 'Ghee', price: 520, qty: 1, hsn: '0405' },
     ],
     coupon: '',
-    invoice: { subtotal: 610, discount: 0, tax: 109.80, cgst: 54.90, sgst: 54.90, total: 719.80 },
+    invoice: { subtotal: 610, discount: 0, tax: 66.90, cgst: 33.45, sgst: 33.45, total: 676.90 },
     checkout: { subtotal: 610, discount: 0, tax: 66.90, cgst: 33.45, sgst: 33.45, total: 676.90 },
     invoiceLines: [
-      { hsn: '1006', gstPercent: 18, line: 90, lineTax: 16.20 },
-      { hsn: '0405', gstPercent: 18, line: 520, lineTax: 93.60 },
+      { hsn: '1006', gstPercent: 5, line: 90, lineTax: 4.50 },
+      { hsn: '0405', gstPercent: 12, line: 520, lineTax: 62.40 },
     ],
     checkoutRates: [5, 12],
   },
   {
-    name: 'CURRENT BEHAVIOUR: #1002-style SAVE10 discounts the invoice after GST',
+    name: '#1002-style invoice applies SAVE10 before GST',
     items: [
       { name: 'Rice', price: 640, qty: 1, hsn: '1006' },
       { name: 'Sunflower oil', price: 190, qty: 2, hsn: '1512' },
     ],
     coupon: 'SAVE10',
-    invoice: { subtotal: 1020, discount: 120.36, tax: 183.60, cgst: 91.80, sgst: 91.80, total: 1083.24 },
+    invoice: { subtotal: 1020, discount: 102, tax: 45.90, cgst: 22.95, sgst: 22.95, total: 963.90 },
     checkout: { subtotal: 1020, discount: 102, tax: 45.90, cgst: 22.95, sgst: 22.95, total: 963.90 },
     invoiceLines: [
-      { hsn: '1006', gstPercent: 18, line: 640, lineTax: 115.20 },
-      { hsn: '1512', gstPercent: 18, line: 380, lineTax: 68.40 },
+      { hsn: '1006', gstPercent: 5, line: 640, lineTax: 28.80 },
+      { hsn: '1512', gstPercent: 5, line: 380, lineTax: 17.10 },
     ],
     checkoutRates: [5, 5],
   },
   {
-    name: 'CURRENT BEHAVIOUR: #1004-style SAVE10 exceeds the checkout cap on the invoice',
+    name: '#1004-style invoice honors the SAVE10 cap',
     items: [
       { name: 'Groundnut oil', price: 1120, qty: 2, hsn: '1508' },
     ],
     coupon: 'SAVE10',
-    invoice: { subtotal: 2240, discount: 264.32, tax: 403.20, cgst: 201.60, sgst: 201.60, total: 2378.88 },
+    invoice: { subtotal: 2240, discount: 150, tax: 104.50, cgst: 52.25, sgst: 52.25, total: 2194.50 },
     checkout: { subtotal: 2240, discount: 150, tax: 104.50, cgst: 52.25, sgst: 52.25, total: 2194.50 },
     invoiceLines: [
-      { hsn: '1508', gstPercent: 18, line: 2240, lineTax: 403.20 },
+      { hsn: '1508', gstPercent: 5, line: 2240, lineTax: 104.50 },
     ],
     checkoutRates: [5],
   },
